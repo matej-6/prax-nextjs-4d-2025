@@ -5,6 +5,7 @@ import type { Kysely } from "kysely";
 export async function seed(db: Kysely<DB>): Promise<void> {
   await db.deleteFrom("playlists_songs").execute();
   await db.deleteFrom("playlists").execute();
+  await db.deleteFrom("users").execute();
   await db.deleteFrom("songs").execute();
   await db.deleteFrom("albums").execute();
   await db.deleteFrom("authors").execute();
@@ -70,40 +71,75 @@ export async function seed(db: Kysely<DB>): Promise<void> {
     }
   }
 
+  await db
+    .insertInto("users")
+    .values({
+      email: faker.internet.email({ firstName: "John" }),
+      name: "John",
+      password: faker.internet.password(),
+      id: 1,
+    })
+    .execute();
+
+  for (let i = 0; i < 10; i++) {
+    const firstName = faker.person.firstName();
+
+    await db
+      .insertInto("users")
+      .values({
+        email: faker.internet.email({ firstName: firstName }),
+        password: faker.internet.password(),
+        name: firstName,
+      })
+      .execute();
+  }
+
+  const users = await db.selectFrom("users").select(["id"]).execute();
+
   const songs = await db
     .selectFrom("songs")
     .select(["songs.id as id"])
     .execute();
 
-  for (let i = 0; i < 20; i++) {
-    const playlist = await db
-      .insertInto("playlists")
-      .values({
-        name: faker.lorem.words({ min: 1, max: 9 }),
-      })
-      .returning(["playlists.id as id"])
-      .execute();
+  for (const user of users) {
+    const userId = user.id;
 
-    const numSongs = faker.number.int({
-      min: 1,
-      max: Math.min(50, songs.length), // pre safety som dal Math.min(50, songs.length), ak by neexistovalo 50 songov
-    });
-    let availableSongs = songs;
-    for (let j = 0; j < numSongs; j++) {
-      const songIndex = faker.number.int({
-        min: 0,
-        max: availableSongs.length - 1,
-      });
-      const song = availableSongs[songIndex];
-      availableSongs = availableSongs.filter((s) => s.id !== song.id);
+    const playlistCount =
+      userId === 1
+        ? faker.number.int({ min: 2, max: 10 })
+        : faker.number.int({ min: 0, max: 10 });
 
-      await db
-        .insertInto("playlists_songs")
+    for (let j = 0; j < playlistCount; j++) {
+      const playlist = await db
+        .insertInto("playlists")
         .values({
-          playlist_id: playlist[0].id,
-          song_id: song.id,
+          name: faker.lorem.words({ min: 1, max: 9 }),
+          user_id: userId,
         })
+        .returning(["playlists.id as id"])
         .execute();
+
+      const numSongs = faker.number.int({
+        min: 1,
+        max: Math.min(50, songs.length), // pre safety som dal Math.min(50, songs.length), ak by neexistovalo 50 songov
+      });
+      let availableSongs = songs;
+      for (let j = 0; j < numSongs; j++) {
+        const songIndex = faker.number.int({
+          min: 0,
+          max: availableSongs.length - 1,
+        });
+        const song = availableSongs[songIndex];
+        availableSongs = availableSongs.filter((s) => s.id !== song.id);
+
+        await db
+          .insertInto("playlists_songs")
+          .values({
+            playlist_id: playlist[0].id,
+            song_id: song.id,
+          })
+          .execute();
+      }
     }
   }
 }

@@ -3,8 +3,12 @@ import Link from "next/link";
 
 export default async function PlaylistsPage() {
   const db = getDb();
+
+  const userId = 1;
+
   const playlists = await db
     .selectFrom("playlists")
+    .where("playlists.user_id", "=", userId)
     .select(["playlists.id as id", "playlists.name as name"])
     .execute();
 
