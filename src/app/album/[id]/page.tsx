@@ -2,8 +2,9 @@ import { getDb } from "@/lib/db";
 import { formatDuration } from "@/lib/time";
 import { ArrowUpRight, ClockIcon } from "lucide-react";
 import Link from "next/link";
-
-
+import { RemoveAlbumButton } from "./remove-button";
+import { RemoveSongButton } from "./remove-song-button";
+import AddSongToPlaylistButton from "./add-song-to-playlist-button";
 
 export default async function AlbumDetail({
   params,
@@ -15,6 +16,8 @@ export default async function AlbumDetail({
   const { id } = await params;
 
   console.log("Album detail id:", id);
+
+  const userId = 1;
 
   const albumId = parseInt(id);
 
@@ -46,6 +49,27 @@ export default async function AlbumDetail({
     .where("album_id", "=", albumId)
     .execute();
 
+  const playlists = await db
+    .selectFrom("playlists")
+    .where("user_id", "=", userId)
+    .select(["id", "name"])
+    .execute();
+
+  const playlistSongs = new Map<number, number[]>();
+
+  for (const playlist of playlists) {
+    const songs = await db
+      .selectFrom("playlists_songs")
+      .where("playlist_id", "=", playlist.id)
+      .select("song_id")
+      .execute();
+
+    playlistSongs.set(
+      playlist.id,
+      songs.map((s) => s.song_id)
+    );
+  }
+
   return (
     <div className="font-sans grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20">
       <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
@@ -68,27 +92,45 @@ export default async function AlbumDetail({
                 <ArrowUpRight className="size-4" />
               </Link>
             </div>
+            <RemoveAlbumButton id={albumId} />
           </div>
           <table className="table">
             <thead>
-              <tr className="grid grid-cols-[1fr_6fr_2fr]">
+              <tr className="grid grid-cols-[1fr_6fr_2fr_2fr_2fr]">
                 <td>#</td>
                 <td>Title</td>
                 <td className="flex items-center gap-1">
                   <ClockIcon className="size-4" />
                   Duration
                 </td>
+                <td className="col-span-2">Actions</td>
               </tr>
             </thead>
             <tbody>
               {songs.map((s, i) => (
                 <tr
                   key={s.id}
-                  className="grid grid-cols-[1fr_6fr_2fr] hover:bg-base-300"
+                  className="grid grid-cols-[1fr_6fr_2fr_2fr_2fr] hover:bg-base-300"
                 >
                   <td>{i + 1}</td>
                   <td>{s.name}</td>
                   <td>{formatDuration(s.duration)}</td>
+                  <td>
+                    <RemoveSongButton albumId={albumId} songId={s.id} />
+                  </td>
+                  <td>
+                    <AddSongToPlaylistButton
+                      playlists={playlists.filter((p) => {
+                        for (const songId in playlistSongs.get(p.id)) {
+                          if (parseInt(songId) === s.id) {
+                            return false;
+                          }
+                        }
+                        return true;
+                      })}
+                      songId={s.id}
+                    />
+                  </td>
                 </tr>
               ))}
             </tbody>
